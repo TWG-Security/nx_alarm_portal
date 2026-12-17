@@ -24,7 +24,8 @@ function render() {
         <div class="muted mono">${esc(s.cloud_id || s.host)}</div>${s.address ? `<div class="muted">${esc(s.address)}</div>` : ""}</td>
       <td style="min-width:200px">${armChip(s)} ${muteChip(s)} <button class="btn btn-sm" data-arm="${s.arming?.armed === false ? "arm" : "disarm"}" data-id="${s.id}">${s.arming?.armed === false ? "Arm now" : "Disarm…"}</button>
         <div class="arm-line">${armLine(s)}</div></td>
-      <td><span class="chip ${s.status}">${esc(STATUS[s.status] || s.status)}</span> ${ruleHealthHtml(s, { brief: true })}${s.enabled ? "" : ' <span class="chip">disabled</span>'}
+      <td>${s.monitoring === false ? '<span class="chip offline" title="Its company\'s monitoring is off (TWG, Companies page): nothing is watched">Monitoring off</span>'
+          : `<span class="chip ${s.status}">${esc(STATUS[s.status] || s.status)}</span> ${ruleHealthHtml(s, { brief: true })}`}${s.enabled ? "" : ' <span class="chip">disabled</span>'}
         ${s.status_detail ? `<div class="muted" style="max-width:260px">${esc(s.status_detail)}</div>` : ""}</td>
       <td>${c[1] + c[2] ? `<a class="badge" href="/alarms?site_id=${s.id}" style="text-decoration:none">${c[1] + c[2]}</a>` : '<span class="muted">0</span>'}
         ${c[3] ? `<span class="chip p3">${c[3]} warning</span>` : ""}</td>

@@ -191,13 +191,14 @@ async def check_all(now_ms: int) -> int:
     """Store and announce every site whose computed state differs from what was last announced."""
     from app.audit import audit
     from app.db import sessionmaker
-    from app.models import Site
+    from app.models import Site, monitored_tenants
     from app.services.bus import bus
     from app.services.serialize import site_dict
 
     changed = 0
     async with sessionmaker()() as db:
-        sites = (await db.scalars(select(Site).where(Site.archived_at.is_(None)))).all()
+        # A company whose monitoring is off isn't armed or disarmed (nothing is sent to its NX); it catches up when back on.
+        sites = (await db.scalars(select(Site).where(Site.archived_at.is_(None), Site.tenant_id.in_(monitored_tenants())))).all()
         flips = []
         for s in sites:
             st = site_state(s, now_ms)

@@ -86,7 +86,8 @@ def site_dict(s: Site, open_counts: dict | None = None) -> dict:
     """open_counts: {priority: n} of unacknowledged alarms. Never includes credentials."""
     open_counts = open_counts or {}
     critical, alarm, warning = (open_counts.get(p, 0) for p in (1, 2, 3))
-    if s.status in ("offline", "auth_error") or not s.enabled:
+    monitoring = "tenant" in inspect(s).unloaded or s.tenant is None or s.tenant.monitoring
+    if s.status in ("offline", "auth_error") or not s.enabled or not monitoring:
         marker = "offline"
     elif critical or alarm:
         marker = "alarm"
@@ -107,6 +108,7 @@ def site_dict(s: Site, open_counts: dict | None = None) -> dict:
         "lng": s.lng,
         "notes": s.notes,
         "enabled": s.enabled,
+        "monitoring": monitoring,           # False: its company's monitoring is off (Companies page), nothing is watched
         "status": s.status,
         "status_detail": s.status_detail,
         "last_seen_at": _iso(s.last_seen_at),

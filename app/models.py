@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary,
                         String, Text, UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -26,6 +27,7 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(200), unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="customer")        # platform | customer
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)           # False: its users can't sign in (sites stay monitored)
+    monitoring: Mapped[bool] = mapped_column(Boolean, default=True)          # False: its sites aren't monitored (no NX contact, no alarms)
     display_name: Mapped[str] = mapped_column(String(200), default="")       # shown in their portal; "" = name
     logo: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)   # PNG/JPEG/WebP, re-encoded on upload
     logo_type: Mapped[str] = mapped_column(String(50), default="")
@@ -39,6 +41,11 @@ class Tenant(Base):
     @property
     def is_platform(self) -> bool:
         return self.kind == "platform"
+
+
+def monitored_tenants():
+    """Ids of the companies whose sites are monitored, for `Site.tenant_id.in_(...)` in the background loops."""
+    return select(Tenant.id).where(Tenant.monitoring.is_(True))
 
 
 class User(Base):
@@ -365,6 +372,16 @@ class Site(Base):
 
     tenant: Mapped[Tenant] = relationship(lazy="joined")
     tunnel: Mapped["Tunnel | None"] = relationship(lazy="joined")
+
+    @property
+    def monitored(self) -> bool:
+        """Watched for alarms: enabled, not archived, and its company's monitoring is on. The tenant is eager-loaded
+        with every site query; if it isn't (a brand-new object), only the site's own switches count."""
+        if not self.enabled or self.archived_at is not None:
+            return False
+        if "tenant" in inspect(self).unloaded or self.tenant is None:
+            return True
+        return self.tenant.monitoring
 
 
 class Alarm(Base):

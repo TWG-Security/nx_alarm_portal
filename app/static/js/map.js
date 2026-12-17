@@ -157,7 +157,8 @@ function renderDetail() {
     </div>
     ${clientCardHtml(s)}
     <div class="sp-facts">
-      <span class="chip ${s.status}">${esc(STATUS[s.status] || s.status)}</span>${s.enabled ? "" : '<span class="chip">Disabled</span>'}
+      ${s.monitoring === false ? '<span class="chip offline" title="Its company\'s monitoring is off: no alarms come in">Monitoring off</span>'
+        : `<span class="chip ${s.status}">${esc(STATUS[s.status] || s.status)}</span>`}${s.enabled ? "" : '<span class="chip">Disabled</span>'}
       ${open ? `<span class="chip p2">${open} open</span>` : ""}${warns ? `<span class="chip p3">${warns} warning${warns === 1 ? "" : "s"}</span>` : ""}
       <span class="sp-fact" title="Cameras">${ICON.camera}${s.camera_count}</span>
       <span class="sp-fact" title="Last contact with NX${s.push ? " · alarms arrive by live push" : s.push === false ? " · polling only (5 s)" : ""}">${ICON.pulse}${relTime(s.last_seen_at)}${s.push === false ? " · polling" : ""}</span>

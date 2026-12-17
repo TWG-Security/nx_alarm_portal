@@ -73,7 +73,7 @@ async def list_tenants(user: User = Depends(require("platform.view")), db: Async
         n, off, dis = sites.get(t.id, (0, 0, 0))
         c = open_counts.get(t.id, {})
         out.append({"id": t.id, "name": t.name, "display_name": t.display_name, "label": t.label, "kind": t.kind,
-                    "is_active": t.is_active, "has_logo": bool(t.logo), "own": t.id == user.tenant_id,
+                    "is_active": t.is_active, "monitoring": t.monitoring, "has_logo": bool(t.logo), "own": t.id == user.tenant_id,
                     "sites": n, "sites_offline": int(off or 0), "sites_disarmed": int(dis or 0),
                     "open_critical": c.get(1, 0), "open_alarm": c.get(2, 0), "open_warning": c.get(3, 0),
                     "last_alarm_ms": last.get(t.id), "users": users.get(t.id, 0)})
@@ -125,6 +125,7 @@ async def create_tenant(body: TenantIn, request: Request, user: User = Depends(r
 class TenantUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=200)
     is_active: bool | None = None
+    monitoring: bool | None = None
 
 
 def _can_brand(user: User, tenant_id: int) -> bool:
@@ -157,11 +158,39 @@ async def update_tenant(tenant_id: int, body: TenantUpdate, request: Request, us
             raise HTTPException(400, "The platform company can't be disabled")
         tenant.is_active = body.is_active
         fields.append("is_active")
+    if body.monitoring is not None and body.monitoring != tenant.monitoring:
+        if not user.can("platform.manage"):
+            raise HTTPException(403, "Only TWG can turn a company's monitoring on or off")
+        if tenant.is_platform:
+            raise HTTPException(400, "The platform company's monitoring can't be turned off")
+        tenant.monitoring = body.monitoring
+        fields.append("monitoring")
     if fields:
         audit(db, tenant.id, "tenant.updated", user_id=user.id, ip=client_ip(request), fields=fields,
-              is_active=tenant.is_active, display_name=tenant.display_name)
+              is_active=tenant.is_active, monitoring=tenant.monitoring, display_name=tenant.display_name)
         await db.commit()
-    return {"id": tenant.id, "display_name": tenant.display_name, "is_active": tenant.is_active, "label": tenant.label}
+    if "monitoring" in fields:
+        await _apply_monitoring(db, tenant)
+    return {"id": tenant.id, "display_name": tenant.display_name, "is_active": tenant.is_active,
+            "monitoring": tenant.monitoring, "label": tenant.label}
+
+
+async def _apply_monitoring(db: AsyncSession, tenant: Tenant) -> None:
+    """Stop (or start again) the company's site pollers and live push, and refresh its sites on open pages.
+    Camera health and the arming schedule pick it up on their next round (they read tenants.monitoring).
+    Back on, each site starts from now, like a new site: what NX logged while it was off isn't raised as new alarms."""
+    from app.config import get_settings
+    from app.services.bus import bus
+    from app.services.poller import manager, now_ms
+    from app.services.serialize import site_dict
+    sites = (await db.scalars(select(Site).where(Site.tenant_id == tenant.id, Site.archived_at.is_(None)))).all()
+    if tenant.monitoring:
+        for site in sites:
+            site.event_cursor_ms = now_ms() - get_settings().initial_lookback_ms
+        await db.commit()
+    for site in sites:
+        await manager.restart(site)          # stops it; starts it again only if site.monitored
+        bus.publish(tenant.id, "site.updated", site_dict(site))
 
 
 @router.post("/api/tenants/{tenant_id}/logo")

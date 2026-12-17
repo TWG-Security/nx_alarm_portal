@@ -315,6 +315,7 @@ async def t_test_text(ctx, args):
 async def t_companies(ctx, args):
     rows = await _api({**ctx, "company": "own"}, "GET", "/api/tenants")
     return {"companies": [{"company_id": t["id"], "name": t["label"] or t["name"], "kind": t["kind"], "active": t["is_active"],
+                           "monitoring": t["monitoring"],
                            "sites": t["sites"], "sites_offline": t["sites_offline"], "sites_disarmed": t["sites_disarmed"],
                            "open_alarms": {"critical": t["open_critical"], "alarm": t["open_alarm"], "warning": t["open_warning"]},
                            "last_alarm_at": _iso_ms(t.get("last_alarm_ms")), "users": t["users"]} for t in rows]}

@@ -31,7 +31,7 @@ from app.camhealth import state as S
 from app.camhealth.library import Library
 from app.config import get_settings
 from app.db import init_engine, sessionmaker
-from app.models import CameraHealth, CameraHealthEvent, CameraHealthImage, Site, VisionStatus
+from app.models import CameraHealth, CameraHealthEvent, CameraHealthImage, Site, VisionStatus, monitored_tenants
 from app.services.arming import zone
 from app.services.sites import describe_http_error, site_client
 
@@ -122,7 +122,8 @@ class Worker:
     # ---- sites and cameras -------------------------------------------------------------------------------------
     async def refresh_sites(self) -> None:
         async with sessionmaker()() as db:
-            sites = (await db.scalars(select(Site).where(Site.enabled.is_(True), Site.archived_at.is_(None)))).all()
+            sites = (await db.scalars(select(Site).where(Site.enabled.is_(True), Site.archived_at.is_(None),
+                                                         Site.tenant_id.in_(monitored_tenants())))).all()
         live = set()
         for s in sites:
             live.add(s.id)

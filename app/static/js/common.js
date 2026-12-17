@@ -541,7 +541,7 @@ export function pinIcon(state, count = 0, label = "", selected = false, disarmed
 
 // Marker state rules, mirrored from app/services/serialize.py:site_dict. counts = {1: critical, 2: alarm, 3: warning}
 export function markerState(site, counts) {
-  if (!site.enabled || site.status === "offline" || site.status === "auth_error") return "offline";
+  if (!site.enabled || site.monitoring === false || site.status === "offline" || site.status === "auth_error") return "offline";
   if (counts[1] || counts[2]) return "alarm";
   if (counts[3]) return "warn";
   return "ok";

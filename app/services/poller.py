@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import audit
 from app.config import get_settings
 from app.db import sessionmaker
-from app.models import Alarm, Site, Tenant
+from app.models import Alarm, Site, Tenant, monitored_tenants
 from app.nx.client import NXClient
 from app.services import arming, mute
 from app.services.alarm_filter import DEFAULT_POLICY, Policy, classify, rule_tag
@@ -303,7 +303,7 @@ class PollerManager:
     async def start_all(self) -> None:
         async with sessionmaker()() as db:
             sites = (await db.scalars(
-                select(Site).where(Site.enabled.is_(True), Site.archived_at.is_(None))
+                select(Site).where(Site.enabled.is_(True), Site.archived_at.is_(None), Site.tenant_id.in_(monitored_tenants()))
             )).all()
         for s in sites:
             self.start(s)
@@ -311,7 +311,7 @@ class PollerManager:
 
     def start(self, site: Site) -> None:
         settings = get_settings()
-        if not settings.start_pollers:
+        if not settings.start_pollers or not site.monitored:
             return
         rt = self._rt.get(site.id) or self._runtime(site)
         if rt.task is None or rt.task.done():
@@ -395,7 +395,7 @@ class PollerManager:
         reconnect now (a restart polls at once), not at their next retry."""
         async with sessionmaker()() as db:
             sites = (await db.scalars(select(Site).where(Site.tunnel_id == tunnel_id, Site.enabled.is_(True),
-                                                         Site.archived_at.is_(None)))).all()
+                                                         Site.archived_at.is_(None), Site.tenant_id.in_(monitored_tenants())))).all()
         for site in sites:
             if not self.push_state(site.id) or site.status != "online":
                 log.info("site %s: its VPN connection is up, reconnecting now", site.id)
@@ -403,7 +403,7 @@ class PollerManager:
 
     async def restart(self, site: Site) -> None:
         await self.stop(site.id)
-        if site.enabled and site.archived_at is None:
+        if site.monitored:
             self.start(site)
 
     async def shutdown(self) -> None:
@@ -446,7 +446,7 @@ class PollerManager:
         settings = get_settings()
         async with sessionmaker()() as db:
             site = await db.get(Site, rt.site_id)
-            if site is None or not site.enabled or site.archived_at is not None:
+            if site is None or not site.monitored:
                 return []
 
             if time.monotonic() - rt.devices_refreshed > settings.device_refresh_s:
@@ -518,7 +518,7 @@ class PollerManager:
         """Rows pushed by NX over the JSON-RPC websocket: store and announce immediately."""
         async with sessionmaker()() as db:
             site = await db.get(Site, rt.site_id)
-            if site is None or not site.enabled or site.archived_at is not None:
+            if site is None or not site.monitored:
                 return []
             tenant = await db.get(Tenant, site.tenant_id)
             policy = Policy.from_settings(tenant.settings if tenant else None)

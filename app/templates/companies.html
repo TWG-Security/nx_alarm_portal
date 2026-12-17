@@ -14,7 +14,7 @@
   <div id="c-link"></div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Company</th><th>Sites</th><th>Open alarms</th><th>Users</th><th>Last alarm</th><th>Sign-in</th><th></th></tr></thead>
+      <thead><tr><th>Company</th><th>Sites</th><th>Open alarms</th><th>Users</th><th>Last alarm</th><th>Sign-in</th><th>Monitoring</th><th></th></tr></thead>
       <tbody id="company-rows"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
     </table>
   </div>
@@ -52,6 +52,8 @@
       <small>PNG, JPEG or WebP, up to 2 MB. It's resized to fit 600×160 and shown in their top bar and on their incident reports.</small></div>
     <label class="check" id="e-active-row"><input type="checkbox" id="e-active"> Their users can sign in
       <small class="muted" style="display:block">Turning this off signs everyone out. Their sites keep being monitored.</small></label>
+    <label class="check" id="e-monitoring-row"><input type="checkbox" id="e-monitoring"> Their sites are monitored
+      <small class="muted" style="display:block">Turning this off stops watching all their sites: no connection to their NX, no alarms, texts or app notifications, no camera checks or arming. Their users can still sign in (separate switch above) and see past alarms.</small></label>
     <div id="e-error"></div>
     <div class="dialog-actions"><button class="btn" type="button" id="e-cancel">Close</button><button class="btn btn-primary" type="submit">Save</button></div>
   </form>

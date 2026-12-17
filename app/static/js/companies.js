@@ -20,9 +20,10 @@ function render() {
     <td>${t.users}</td>
     <td>${t.last_alarm_ms ? relTime(t.last_alarm_ms) : '<span class="muted">never</span>'}</td>
     <td>${t.is_active ? '<span class="chip online">On</span>' : '<span class="chip offline">Off</span>'}</td>
+    <td>${t.monitoring ? '<span class="chip online">On</span>' : '<span class="chip offline">Off</span>'}</td>
     <td style="white-space:nowrap"><button class="btn btn-sm btn-primary" data-open="${t.own ? "own" : t.id}">Open</button>
       ${MANAGE ? `<button class="btn btn-sm" data-edit="${t.id}">Edit</button>` : ""}</td>
-  </tr>`).join("") || '<tr><td colspan="7" class="empty">No companies.</td></tr>';
+  </tr>`).join("") || '<tr><td colspan="8" class="empty">No companies.</td></tr>';
 }
 
 async function load() { rows = await api("/api/tenants"); render(); }
@@ -80,6 +81,8 @@ function openEdit(t) {
   document.getElementById("e-display").value = t.display_name || "";
   document.getElementById("e-active").checked = t.is_active;
   document.getElementById("e-active-row").hidden = t.kind === "platform";
+  document.getElementById("e-monitoring").checked = t.monitoring;
+  document.getElementById("e-monitoring-row").hidden = t.kind === "platform";
   document.getElementById("e-file").value = "";
   document.getElementById("e-error").innerHTML = "";
   paintLogo(t);
@@ -102,14 +105,16 @@ document.getElementById("e-remove-logo").addEventListener("click", async () => {
 });
 document.getElementById("edit-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const active = document.getElementById("e-active").checked;
+  const active = document.getElementById("e-active").checked, monitoring = document.getElementById("e-monitoring").checked;
   if (editing.kind !== "platform" && editing.is_active && !active &&
       !confirm(`Turn off sign-in for ${editing.label}? Everyone there is signed out. Their sites keep being monitored.`)) return;
+  if (editing.kind !== "platform" && editing.monitoring && !monitoring &&
+      !confirm(`Stop monitoring ${editing.label}? Their ${editing.sites} site${editing.sites === 1 ? " stops" : "s stop"} being watched: no alarms, texts or app notifications come in until you turn it back on.`)) return;
   try {
     await api(`/api/tenants/${editing.id}`, { method: "PUT", body: { display_name: document.getElementById("e-display").value,
-      ...(editing.kind === "platform" ? {} : { is_active: active }) } });
+      ...(editing.kind === "platform" ? {} : { is_active: active, monitoring }) } });
     eDlg.close(); toast("Saved"); await load();
   } catch (err) { document.getElementById("e-error").innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`; }
 });
 
-await load().catch((e) => { tbody.innerHTML = `<tr><td colspan="7" class="empty">${esc(e.message)}</td></tr>`; });
+await load().catch((e) => { tbody.innerHTML = `<tr><td colspan="8" class="empty">${esc(e.message)}</td></tr>`; });

@@ -260,6 +260,52 @@ async def test_disabled_company_cannot_sign_in_but_stays_monitored(client, sessi
     assert sb.enabled and sb.archived_at is None                  # its sites are still monitored
 
 
+async def test_monitoring_off_stops_watching_a_company_but_not_its_sign_in(client, session, world):
+    """Companies page → Monitoring (separate from Sign-in): off = no NX contact, no alarms, no arming, no camera checks."""
+    from app.models import monitored_tenants
+    from app.services import arming
+    from app.services.poller import manager
+    sb_id, sa_id = world["sites"]["Bravo Guards"].id, world["sites"]["Acme Security"].id
+    a_id, b_id, twg_id = world["a"].id, world["b"].id, world["twg"].id
+    twg_admin, b_op = world["twg_admin"].email, world["b_op"].email
+    await _as(client, world["a_admin"].email)
+    assert (await client.put(f"/api/tenants/{a_id}", json={"monitoring": False})).status_code == 403   # TWG only
+    await _as(client, twg_admin)
+    assert (await client.put(f"/api/tenants/{twg_id}", json={"monitoring": False})).status_code == 400
+    r = await client.put(f"/api/tenants/{b_id}", json={"monitoring": False})
+    assert r.status_code == 200 and r.json()["monitoring"] is False and r.json()["is_active"] is True
+    stats = {t["name"]: t for t in (await client.get("/api/tenants")).json()}
+    assert stats["Bravo Guards"]["monitoring"] is False and stats["Acme Security"]["monitoring"] is True
+
+    session.expire_all()
+    sb = await session.get(Site, sb_id)
+    assert not sb.monitored and (await session.get(Site, sa_id)).monitored
+    assert b_id not in set((await session.scalars(monitored_tenants())).all())
+    rt = manager._runtime(sb)                                     # even a runtime left over never reaches NX (no mock: it would fail)
+    assert await manager.poll_once(rt) == [] and await manager.ingest_pushed(rt, [nx_row(9_000_000, action_id="late")]) == []
+    manager._rt.pop(sb_id, None)
+    for s in (sb, await session.get(Site, sa_id)):                # both told to disarm; only Acme's is carried out
+        s.armed, s.arm_override = True, {"armed": False, "at_ms": 5_000_000}
+    await session.commit()
+    assert await arming.check_all(6_000_000) == 1
+    session.expire_all()
+    assert (await session.get(Site, sb_id)).armed and not (await session.get(Site, sa_id)).armed
+
+    await _as(client, b_op)                                       # their users still sign in and see their sites
+    [site] = (await client.get("/api/sites")).json()
+    assert site["monitoring"] is False and site["marker"] == "offline"
+
+    await _as(client, twg_admin)
+    old_cursor = (await session.get(Site, sb_id)).event_cursor_ms
+    assert (await client.put(f"/api/tenants/{b_id}", json={"monitoring": True})).json()["monitoring"] is True
+    session.expire_all()
+    back = await session.get(Site, sb_id)
+    assert back.monitored and back.event_cursor_ms > old_cursor      # starts from now: what NX logged while off isn't raised
+    rows = (await session.scalars(select(AuditLog).where(AuditLog.tenant_id == b_id,
+                                                         AuditLog.action == "tenant.updated"))).all()
+    assert [r.detail["monitoring"] for r in rows] == [False, True] and all(r.detail["fields"] == ["monitoring"] for r in rows)
+
+
 async def test_create_company_branding_and_logo_rules(client, session, world):
     await _as(client, world["twg_admin"].email)
     r = await client.post("/api/tenants", json={"name": "Charlie Patrol", "admin_email": "boss@charlie.test",
